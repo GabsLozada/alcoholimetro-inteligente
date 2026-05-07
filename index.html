@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alcoholímetro Inteligente — Mide antes de manejar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ========================================================
+       DESIGN TOKENS
+    ======================================================== */
+    :root {
+      --black:      #080808;
+      --off-white:  #f4f3ef;
+      --gray-100:   #e6e5e1;
+      --gray-300:   #b0afab;
+      --gray-500:   #686763;
+      --gray-700:   #2b2a28;
+      --gray-800:   #181715;
+      --accent:     #00c896;
+      --accent-dim: rgba(0, 200, 150, 0.12);
+      --accent-glow:rgba(0, 200, 150, 0.25);
+
+      --font-display: 'Playfair Display', Georgia, serif;
+      --font-body:    'DM Sans', sans-serif;
+      --font-mono:    'DM Mono', monospace;
+
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+
+    /* ========================================================
+       RESET & BASE
+    ======================================================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; font-size: 16px; }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--black);
+      color: var(--off-white);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    img { display: block; max-width: 100%; }
+    a { color: inherit; text-decoration: none; }
+
+    /* ========================================================
+       CURSOR CUSTOM
+    ======================================================== */
+    .cursor-dot {
+      position: fixed;
+      top: 0; left: 0;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      transition: width 0.2s, height 0.2s, opacity 0.2s;
+      mix-blend-mode: difference;
+    }
+    .cursor-ring {
+      position: fixed;
+      top: 0; left: 0;
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--accent);
+      pointer-events: none;
+      z-index: 9998;
+      transform: translate(-50%, -50%);
+      opacity: 0.5;
+      transition: transform 0.08s linear, width 0.3s var(--ease-out), height 0.3s var(--ease-out), opacity 0.3s;
+    }
+    body:not(.touch-device) .cursor-dot,
+    body:not(.touch-device) .cursor-ring { display: block; }
+    body.touch-device .cursor-dot,
+    body.touch-device .cursor-ring { display: none; }
+
+    /* ========================================================
+       NAV
+    ======================================================== */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1.5rem 4rem;
+      transition: background 0.4s, padding 0.4s;
+    }
+    nav.scrolled {
+      background: rgba(8, 8, 8, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 1rem 4rem;
+      border-bottom: 1px solid rgba(244, 243, 239, 0.06);
+    }
+    .nav-logo {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.2em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    .nav-links {
+      display: flex;
+      gap: 3rem;
+      list-style: none;
+    }
+    .nav-links a {
+      font-size: 0.8rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gray-300);
+      transition: color 0.25s;
+    }
+    .nav-links a:hover { color: var(--off-white); }
+    .nav-cta {
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--black);
+      background: var(--accent);
+      padding: 0.6rem 1.4rem;
+      border-radius: 2px;
+      transition: background 0.25s, transform 0.2s;
+    }
+    .nav-cta:hover { background: #00e5ad; transform: translateY(-1px); }
+    .nav-toggle {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      cursor: pointer;
+      background: none;
+      border: none;
+    }
+    .nav-toggle span {
+      display: block;
+      width: 24px;
+      height: 1px;
+      background: var(--off-white);
+      transition: all 0.3s;
+    }
+
+    /* ========================================================
+       SCROLL REVEAL
+    ======================================================== */
+    .reveal {
+      opacity: 0;
+      transform: translateY(40px);
+      transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .reveal-left {
+      opacity: 0;
+      transform: translateX(-40px);
+      transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out);
+    }
+    .reveal-left.visible { opacity: 1; transform: translateX(0); }
+    .reveal-right {
+      opacity: 0;
+      transform: translateX(40px);
+      transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out);
+    }
+    .reveal-right.visible { opacity: 1; transform: translateX(0); }
+
+    /* Stagger delays */
+    .d1 { transition-delay: 0.1s; }
+    .d2 { transition-delay: 0.2s; }
+    .d3 { transition-delay: 0.3s; }
+    .d4 { transition-delay: 0.4s; }
+    .d5 { transition-delay: 0.5s; }
+    .d6 { transition-delay: 0.6s; }
+
+    /* ========================================================
+       HERO
+    ======================================================== */
+    .hero {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      padding: 0 4rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -20%;
+      right: -5%;
+      width: 60vw;
+      height: 60vw;
+      background: radial-gradient(circle, rgba(0,200,150,0.06) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .hero-text { padding-right: 3rem; z-index: 1; }
+    .hero-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 2rem;
+      padding: 0.4rem 0.9rem;
+      border: 1px solid rgba(0,200,150,0.3);
+      border-radius: 2px;
+      animation: fadeInUp 0.8s var(--ease-out) 0.2s both;
+    }
+    .hero-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.7); }
+    }
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(3rem, 6vw, 5.5rem);
+      font-weight: 900;
+      line-height: 1.0;
+      letter-spacing: -0.02em;
+      color: var(--off-white);
+      animation: fadeInUp 0.8s var(--ease-out) 0.3s both;
+    }
+    .hero-title em {
+      font-style: italic;
+      color: var(--accent);
+    }
+    .hero-sub {
+      margin-top: 1.5rem;
+      font-size: 1.1rem;
+      line-height: 1.7;
+      color: var(--gray-300);
+      max-width: 42ch;
+      font-weight: 300;
+      animation: fadeInUp 0.8s var(--ease-out) 0.45s both;
+    }
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 2rem;
+      margin-top: 3rem;
+      animation: fadeInUp 0.8s var(--ease-out) 0.6s both;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-body);
+      font-size: 0.85rem;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--black);
+      background: var(--off-white);
+      padding: 1rem 2.2rem;
+      border-radius: 2px;
+      border: none;
+      cursor: pointer;
+      transition: background 0.25s, transform 0.2s var(--ease-out), box-shadow 0.25s;
+    }
+    .btn-primary:hover {
+      background: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 10px 30px rgba(0,200,150,0.3);
+    }
+    .btn-primary svg { transition: transform 0.25s; }
+    .btn-primary:hover svg { transform: translateX(4px); }
+    .btn-ghost {
+      font-size: 0.85rem;
+      font-weight: 400;
+      color: var(--gray-300);
+      letter-spacing: 0.04em;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      transition: color 0.25s;
+    }
+    .btn-ghost:hover { color: var(--off-white); }
+    .hero-visual {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      animation: fadeInRight 1s var(--ease-out) 0.5s both;
+    }
+    .hero-device-wrap {
+      position: relative;
+      width: 340px;
+      height: 480px;
+    }
+    .hero-device-glow {
+      position: absolute;
+      inset: -40px;
+      background: radial-gradient(circle at 50% 60%, rgba(0,200,150,0.18) 0%, transparent 65%);
+      border-radius: 50%;
+      animation: glow-pulse 4s ease-in-out infinite;
+    }
+    @keyframes glow-pulse {
+      0%, 100% { opacity: 0.7; transform: scale(1); }
+      50%       { opacity: 1; transform: scale(1.05); }
+    }
+
+    /* ---- Floating stats ---- */
+    .float-stat {
+      position: absolute;
+      background: rgba(20,20,18,0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(244,243,239,0.08);
+      border-radius: 8px;
+      padding: 0.9rem 1.2rem;
+    }
+    .float-stat--top-left {
+      top: 10%;
+      left: -15%;
+      animation: float-a 5s ease-in-out infinite;
+    }
+    .float-stat--bottom-right {
+      bottom: 14%;
+      right: -18%;
+      animation: float-b 5.5s ease-in-out infinite;
+    }
+    @keyframes float-a {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-10px); }
+    }
+    @keyframes float-b {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(8px); }
+    }
+    .float-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--gray-500);
+    }
+    .float-value {
+      font-family: var(--font-display);
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1.1;
+      margin-top: 0.2rem;
+    }
+    .float-value span { font-size: 0.75rem; font-weight: 400; color: var(--gray-500); }
+
+    .hero-scroll-hint {
+      position: absolute;
+      bottom: 2.5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+      animation: fadeInUp 1s var(--ease-out) 1.2s both;
+    }
+    .hero-scroll-hint p {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--gray-500);
+    }
+    .scroll-line {
+      width: 1px;
+      height: 40px;
+      background: linear-gradient(to bottom, var(--gray-500), transparent);
+      animation: scroll-line 2s ease-in-out infinite;
+    }
+    @keyframes scroll-line {
+      0%   { transform: scaleY(0); transform-origin: top; opacity: 0; }
+      50%  { transform: scaleY(1); transform-origin: top; opacity: 1; }
+      100% { transform: scaleY(0); transform-origin: bottom; opacity: 0; }
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(30px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeInRight {
+      from { opacity: 0; transform: translateX(40px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    /* ========================================================
+       SECTION BASE
+    ======================================================== */
+    section { padding: 8rem 4rem; }
+    .section-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 1rem;
+      display: block;
+    }
+    .section-title {
+      font-family: var(--font-display);
+      font-size: clamp(2.4rem, 4vw, 3.8rem);
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.02em;
+      color: var(--off-white);
+    }
+    .section-title em {
+      font-style: italic;
+      color: var(--gray-500);
+    }
+    .section-sub {
+      font-size: 1rem;
+      line-height: 1.75;
+      color: var(--gray-300);
+      max-width: 52ch;
+      font-weight: 300;
+      margin-top: 1rem;
+    }
+    .divider {
+      width: 100%;
+      height: 1px;
+      background: rgba(244,243,239,0.06);
+    }
+
+    /* ========================================================
+       HOW IT WORKS
+    ======================================================== */
+    #como-funciona { background: var(--gray-800); }
+    .steps-header {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: end;
+      gap: 4rem;
+      margin-bottom: 6rem;
+    }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2px;
+    }
+    .step-card {
+      background: var(--black);
+      padding: 3rem 2.5rem;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.35s;
+    }
+    .step-card::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.4s var(--ease-out);
+    }
+    .step-card:hover::after { transform: scaleX(1); }
+    .step-card:hover { background: rgba(0,200,150,0.03); }
+    .step-number {
+      font-family: var(--font-display);
+      font-size: 5rem;
+      font-weight: 900;
+      color: rgba(244,243,239,0.04);
+      line-height: 1;
+      position: absolute;
+      top: 1rem;
+      right: 1.5rem;
+      pointer-events: none;
+      user-select: none;
+    }
+    .step-icon {
+      width: 56px;
+      height: 56px;
+      border: 1px solid rgba(0,200,150,0.25);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 2rem;
+      background: var(--accent-dim);
+      transition: background 0.3s, border-color 0.3s;
+    }
+    .step-card:hover .step-icon {
+      background: rgba(0,200,150,0.2);
+      border-color: var(--accent);
+    }
+    .step-name {
+      font-family: var(--font-display);
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--off-white);
+      margin-bottom: 0.75rem;
+    }
+    .step-desc {
+      font-size: 0.9rem;
+      line-height: 1.7;
+      color: var(--gray-300);
+      font-weight: 300;
+    }
+
+    /* ========================================================
+       FEATURES
+    ======================================================== */
+    #caracteristicas { background: var(--black); }
+    .features-layout {
+      display: grid;
+      grid-template-columns: 0.8fr 1fr;
+      gap: 8rem;
+      align-items: start;
+    }
+    .features-sticky {
+      position: sticky;
+      top: 8rem;
+    }
+    .features-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1px;
+      background: rgba(244,243,239,0.06);
+    }
+    .feat-card {
+      background: var(--black);
+      padding: 2.5rem;
+      transition: background 0.3s;
+      cursor: default;
+    }
+    .feat-card:hover { background: var(--gray-800); }
+    .feat-icon {
+      width: 44px;
+      height: 44px;
+      margin-bottom: 1.5rem;
+      color: var(--accent);
+    }
+    .feat-name {
+      font-size: 1.05rem;
+      font-weight: 500;
+      color: var(--off-white);
+      margin-bottom: 0.5rem;
+    }
+    .feat-desc {
+      font-size: 0.85rem;
+      line-height: 1.65;
+      color: var(--gray-500);
+      font-weight: 300;
+    }
+
+    /* ========================================================
+       BENEFITS
+    ======================================================== */
+    #beneficios { background: var(--gray-800); overflow: hidden; }
+    .benefits-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6rem;
+      align-items: center;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      background: rgba(244,243,239,0.06);
+    }
+    .stat-block {
+      background: var(--gray-800);
+      padding: 2.5rem;
+    }
+    .stat-num {
+      font-family: var(--font-display);
+      font-size: 3.5rem;
+      font-weight: 900;
+      color: var(--off-white);
+      line-height: 1;
+      margin-bottom: 0.4rem;
+    }
+    .stat-num .accent { color: var(--accent); }
+    .stat-label {
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: var(--gray-300);
+      font-weight: 300;
+    }
+    .benefit-list { list-style: none; display: flex; flex-direction: column; gap: 1.5rem; }
+    .benefit-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 1.2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid rgba(244,243,239,0.06);
+    }
+    .benefit-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .benefit-check {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--accent-dim);
+      border: 1px solid rgba(0,200,150,0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 0.1rem;
+    }
+    .benefit-text { flex: 1; }
+    .benefit-title {
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--off-white);
+      margin-bottom: 0.3rem;
+    }
+    .benefit-desc {
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: var(--gray-500);
+      font-weight: 300;
+    }
+
+    /* ========================================================
+       GALLERY
+    ======================================================== */
+    #galeria { background: var(--black); }
+    .gallery-intro {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 4rem;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      grid-template-rows: auto;
+      gap: 8px;
+    }
+    .gallery-item {
+      overflow: hidden;
+      border-radius: 2px;
+      position: relative;
+    }
+    .gallery-item::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.3);
+      transition: opacity 0.4s;
+    }
+    .gallery-item:hover::after { opacity: 0; }
+    .gallery-item:hover .gallery-img-inner { transform: scale(1.05); }
+    .gallery-item svg,
+    .gallery-img-inner {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.6s var(--ease-out);
+    }
+    .gi-1 { grid-column: span 5; height: 360px; }
+    .gi-2 { grid-column: span 4; height: 360px; }
+    .gi-3 { grid-column: span 3; height: 360px; }
+    .gi-4 { grid-column: span 3; height: 280px; }
+    .gi-5 { grid-column: span 6; height: 280px; }
+    .gi-6 { grid-column: span 3; height: 280px; }
+
+    /* ========================================================
+       SPECS TICKER
+    ======================================================== */
+    .ticker-wrap {
+      overflow: hidden;
+      border-top: 1px solid rgba(244,243,239,0.06);
+      border-bottom: 1px solid rgba(244,243,239,0.06);
+      padding: 1rem 0;
+      background: var(--gray-800);
+    }
+    .ticker-track {
+      display: flex;
+      gap: 4rem;
+      animation: ticker 30s linear infinite;
+      white-space: nowrap;
+    }
+    .ticker-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gray-500);
+    }
+    .ticker-item strong { color: var(--gray-300); }
+    .ticker-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+    @keyframes ticker {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    /* ========================================================
+       CTA FINAL
+    ======================================================== */
+    #cta {
+      background: var(--off-white);
+      color: var(--black);
+      padding: 10rem 4rem;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    #cta::before {
+      content: 'MIDE';
+      position: absolute;
+      font-family: var(--font-display);
+      font-size: 22vw;
+      font-weight: 900;
+      color: rgba(0,0,0,0.04);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      user-select: none;
+      letter-spacing: -0.04em;
+    }
+    .cta-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--gray-500);
+      margin-bottom: 2rem;
+    }
+    .cta-headline {
+      font-family: var(--font-display);
+      font-size: clamp(3.5rem, 7vw, 7rem);
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: var(--black);
+      margin-bottom: 1.5rem;
+    }
+    .cta-headline em { font-style: italic; color: var(--gray-500); }
+    .cta-sub {
+      font-size: 1.1rem;
+      color: var(--gray-700);
+      font-weight: 300;
+      margin-bottom: 3.5rem;
+    }
+    .cta-buttons {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5rem;
+    }
+    .btn-dark {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.85rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--off-white);
+      background: var(--black);
+      padding: 1.1rem 2.8rem;
+      border-radius: 2px;
+      transition: background 0.25s, transform 0.2s, box-shadow 0.25s;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-dark:hover {
+      background: var(--accent);
+      color: var(--black);
+      transform: translateY(-2px);
+      box-shadow: 0 12px 32px rgba(0,200,150,0.35);
+    }
+    .btn-outline-dark {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.85rem;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--black);
+      border: 1px solid rgba(8,8,8,0.25);
+      padding: 1.1rem 2.2rem;
+      border-radius: 2px;
+      transition: border-color 0.25s, color 0.25s;
+    }
+    .btn-outline-dark:hover { border-color: var(--black); color: var(--black); }
+
+    /* ========================================================
+       FOOTER
+    ======================================================== */
+    footer {
+      background: var(--black);
+      padding: 3rem 4rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid rgba(244,243,239,0.06);
+    }
+    .footer-logo {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--gray-500);
+    }
+    .footer-copy {
+      font-size: 0.75rem;
+      color: var(--gray-700);
+      font-family: var(--font-mono);
+    }
+    .footer-links {
+      display: flex;
+      gap: 2rem;
+      list-style: none;
+    }
+    .footer-links a {
+      font-size: 0.75rem;
+      color: var(--gray-700);
+      letter-spacing: 0.06em;
+      transition: color 0.25s;
+    }
+    .footer-links a:hover { color: var(--gray-300); }
+
+    /* ========================================================
+       MOBILE NAV DRAWER
+    ======================================================== */
+    .mobile-nav {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(8,8,8,0.98);
+      z-index: 200;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2.5rem;
+    }
+    .mobile-nav.open { display: flex; }
+    .mobile-nav a {
+      font-family: var(--font-display);
+      font-size: 2.5rem;
+      font-weight: 700;
+      color: var(--off-white);
+      transition: color 0.25s;
+    }
+    .mobile-nav a:hover { color: var(--accent); }
+    .mobile-nav-close {
+      position: absolute;
+      top: 1.5rem;
+      right: 2rem;
+      background: none;
+      border: none;
+      color: var(--off-white);
+      font-size: 2rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    /* ========================================================
+       RESPONSIVE
+    ======================================================== */
+    @media (max-width: 1024px) {
+      .hero { grid-template-columns: 1fr; padding: 10rem 2.5rem 6rem; text-align: center; }
+      .hero-text { padding-right: 0; }
+      .hero-sub { margin: 1.5rem auto 0; }
+      .hero-actions { justify-content: center; }
+      .hero-visual { margin-top: 4rem; }
+      .float-stat--top-left  { left: -5%; }
+      .float-stat--bottom-right { right: -5%; }
+      .features-layout { grid-template-columns: 1fr; gap: 4rem; }
+      .features-sticky { position: static; }
+      .steps-header { grid-template-columns: 1fr; gap: 2rem; margin-bottom: 3rem; }
+      .benefits-layout { grid-template-columns: 1fr; gap: 4rem; }
+      section { padding: 6rem 2.5rem; }
+    }
+
+    @media (max-width: 768px) {
+      nav { padding: 1.2rem 1.5rem; }
+      nav.scrolled { padding: 1rem 1.5rem; }
+      .nav-links, .nav-cta { display: none; }
+      .nav-toggle { display: flex; }
+      .steps-grid { grid-template-columns: 1fr; gap: 2px; }
+      .features-grid { grid-template-columns: 1fr; }
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .gallery-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+      .gi-1,.gi-2,.gi-3,.gi-4,.gi-5,.gi-6 {
+        grid-column: span 1;
+        height: 200px;
+      }
+      .gallery-intro { flex-direction: column; align-items: flex-start; gap: 1rem; }
+      footer { flex-direction: column; gap: 1.5rem; text-align: center; }
+      .footer-links { justify-content: center; }
+      #cta { padding: 7rem 2rem; }
+      .cta-buttons { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Custom cursor -->
+  <div class="cursor-dot" id="cursorDot"></div>
+  <div class="cursor-ring" id="cursorRing"></div>
+
+  <!-- Mobile nav drawer -->
+  <div class="mobile-nav" id="mobileNav">
+    <button class="mobile-nav-close" id="mobileNavClose">×</button>
+    <a href="#como-funciona" onclick="closeMobileNav()">Cómo funciona</a>
+    <a href="#caracteristicas" onclick="closeMobileNav()">Características</a>
+    <a href="#beneficios" onclick="closeMobileNav()">Beneficios</a>
+    <a href="#galeria" onclick="closeMobileNav()">Galería</a>
+    <a href="#cta" onclick="closeMobileNav()">Comprar</a>
+  </div>
+
+  <!-- ======================================================
+       NAV
+  ====================================================== -->
+  <nav id="mainNav">
+    <div class="nav-logo">AlcoScan™ Pro</div>
+    <ul class="nav-links">
+      <li><a href="#como-funciona">Cómo funciona</a></li>
+      <li><a href="#caracteristicas">Características</a></li>
+      <li><a href="#beneficios">Beneficios</a></li>
+      <li><a href="#galeria">Galería</a></li>
+    </ul>
+    <a href="#cta" class="nav-cta">Comprar</a>
+    <button class="nav-toggle" id="navToggle" aria-label="Menú">
+      <span></span><span></span><span></span>
+    </button>
+  </nav>
+
+  <!-- ======================================================
+       HERO
+  ====================================================== -->
+  <section class="hero" id="inicio">
+    <div class="hero-text">
+      <div class="hero-label">Tecnología de seguridad vial</div>
+      <h1 class="hero-title">
+        Antes de<br>
+        manejar,<br>
+        <em>mide.</em>
+      </h1>
+      <p class="hero-sub">
+        Tu seguridad y la de todos empieza con una decisión inteligente.
+        Lecturas precisas en segundos — porque lo que está en juego no tiene precio.
+      </p>
+      <div class="hero-actions">
+        <a href="#como-funciona" class="btn-primary">
+          Conocer más
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a href="#cta" class="btn-ghost">
+          Comprar ahora
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M7 2l5 5-5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </div>
+    </div>
+
+    <div class="hero-visual">
+      <div class="hero-device-wrap">
+        <div class="hero-device-glow"></div>
+
+        <!-- Floating stat 1 -->
+        <div class="float-stat float-stat--top-left">
+          <div class="float-label">Precisión</div>
+          <div class="float-value">±0.001<span> BAC</span></div>
+        </div>
+
+        <!-- Floating stat 2 -->
+        <div class="float-stat float-stat--bottom-right">
+          <div class="float-label">Resultado en</div>
+          <div class="float-value">5<span> seg</span></div>
+        </div>
+
+        <!-- SVG Device Illustration -->
+        <svg viewBox="0 0 340 480" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+          <!-- Device body -->
+          <rect x="80" y="20" width="180" height="380" rx="28" fill="#181715" stroke="#2b2a28" stroke-width="1.5"/>
+          <!-- Sheen -->
+          <rect x="80" y="20" width="90" height="380" rx="28" fill="url(#sheen)" opacity="0.04"/>
+          <!-- Screen bezel -->
+          <rect x="104" y="55" width="132" height="180" rx="10" fill="#0d0d0c" stroke="#2b2a28" stroke-width="1"/>
+          <!-- Screen glow -->
+          <rect x="106" y="57" width="128" height="176" rx="9" fill="url(#screenGrad)" opacity="0.95"/>
+          <!-- Screen content: BAC reading -->
+          <text x="170" y="110" text-anchor="middle" font-family="DM Mono, monospace" font-size="10" fill="#00c896" letter-spacing="3" opacity="0.7">BAC LEVEL</text>
+          <text x="170" y="158" text-anchor="middle" font-family="Playfair Display, serif" font-size="52" fill="#f4f3ef" font-weight="900" letter-spacing="-2">0.00</text>
+          <text x="170" y="185" text-anchor="middle" font-family="DM Mono, monospace" font-size="9" fill="#00c896" letter-spacing="2">MG/ML</text>
+          <!-- Status bar -->
+          <rect x="115" y="200" width="110" height="18" rx="4" fill="rgba(0,200,150,0.12)" stroke="rgba(0,200,150,0.3)" stroke-width="0.5"/>
+          <text x="170" y="212" text-anchor="middle" font-family="DM Mono, monospace" font-size="8" fill="#00c896" letter-spacing="1">✓ APTO PARA CONDUCIR</text>
+          <!-- Bar indicator -->
+          <rect x="115" y="228" width="110" height="4" rx="2" fill="#1a1918"/>
+          <rect x="115" y="228" width="18" height="4" rx="2" fill="#00c896"/>
+          <!-- Mouthpiece connector -->
+          <rect x="152" y="240" width="36" height="14" rx="4" fill="#111110" stroke="#2b2a28" stroke-width="1"/>
+          <!-- Buttons right side -->
+          <rect x="260" y="100" width="6" height="40" rx="3" fill="#222120"/>
+          <rect x="260" y="155" width="6" height="25" rx="3" fill="#222120"/>
+          <!-- Mouthpiece -->
+          <ellipse cx="170" cy="340" rx="28" ry="18" fill="#111110" stroke="#2b2a28" stroke-width="1"/>
+          <ellipse cx="170" cy="340" rx="16" ry="10" fill="#0a0a09" stroke="#1a1918" stroke-width="0.5"/>
+          <ellipse cx="170" cy="340" rx="6" ry="4" fill="#00c896" opacity="0.15"/>
+          <!-- Port bottom -->
+          <rect x="155" y="388" width="30" height="8" rx="4" fill="#111110" stroke="#2b2a28" stroke-width="0.5"/>
+          <!-- LED indicators -->
+          <circle cx="124" cy="42" r="3" fill="#00c896" opacity="0.8">
+            <animate attributeName="opacity" values="0.8;0.2;0.8" dur="2s" repeatCount="indefinite"/>
+          </circle>
+          <circle cx="135" cy="42" r="2" fill="#686763" opacity="0.5"/>
+          <circle cx="145" cy="42" r="2" fill="#686763" opacity="0.5"/>
+          <!-- Brand -->
+          <text x="170" y="36" text-anchor="middle" font-family="DM Mono, monospace" font-size="7" fill="#686763" letter-spacing="4">ALCOSCAN™</text>
+          <defs>
+            <linearGradient id="sheen" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="white" stop-opacity="1"/>
+              <stop offset="100%" stop-color="white" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="screenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#0d1812"/>
+              <stop offset="100%" stop-color="#080808"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Scroll hint -->
+    <div class="hero-scroll-hint">
+      <p>Scroll</p>
+      <div class="scroll-line"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       SPECS TICKER
+  ====================================================== -->
+  <div class="ticker-wrap">
+    <div class="ticker-track">
+      <div class="ticker-item"><div class="ticker-dot"></div> Precisión <strong>±0.001 BAC</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Lectura en <strong>5 segundos</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Sensor <strong>Electroquímico</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Batería <strong>Recargable USB-C</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Resistencia <strong>IP54</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Pantalla <strong>OLED Digital</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Peso <strong>85g</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Garantía <strong>2 años</strong></div>
+      <!-- duplicate for seamless loop -->
+      <div class="ticker-item"><div class="ticker-dot"></div> Precisión <strong>±0.001 BAC</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Lectura en <strong>5 segundos</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Sensor <strong>Electroquímico</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Batería <strong>Recargable USB-C</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Resistencia <strong>IP54</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Pantalla <strong>OLED Digital</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Peso <strong>85g</strong></div>
+      <div class="ticker-item"><div class="ticker-dot"></div> Garantía <strong>2 años</strong></div>
+    </div>
+  </div>
+
+  <!-- ======================================================
+       CÓMO FUNCIONA
+  ====================================================== -->
+  <section id="como-funciona">
+    <div class="steps-header">
+      <div>
+        <span class="section-tag reveal">— Proceso</span>
+        <h2 class="section-title reveal d1">
+          Tres pasos.<br>
+          <em>Una decisión.</em>
+        </h2>
+      </div>
+      <div>
+        <p class="section-sub reveal d2">
+          Tecnología electroquímica de precisión hospitalaria en la palma de tu mano.
+          Sin cables, sin complicaciones. Solo la verdad en pantalla.
+        </p>
+      </div>
+    </div>
+
+    <div class="steps-grid">
+      <!-- Step 1 -->
+      <div class="step-card reveal d1">
+        <div class="step-number">01</div>
+        <div class="step-icon">
+          <!-- Blow icon -->
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <path d="M6 14 C6 14 10 10 14 14 C18 18 22 14 22 14" stroke="#00c896" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="6" cy="14" r="2.5" stroke="#00c896" stroke-width="1.2"/>
+            <path d="M10 9 C10 9 13 7 16 9" stroke="#00c896" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
+            <path d="M10 19 C10 19 13 21 16 19" stroke="#00c896" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
+          </svg>
+        </div>
+        <div class="step-name">Sopla en el dispositivo</div>
+        <div class="step-desc">
+          Coloca el dispositivo frente a tu boca y sopla suavemente durante 3–5 segundos. El sensor electroquímico capta cada molécula de alcohol del aire exhalado.
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="step-card reveal d2">
+        <div class="step-number">02</div>
+        <div class="step-icon">
+          <!-- Chip/analysis icon -->
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <rect x="9" y="9" width="10" height="10" rx="2" stroke="#00c896" stroke-width="1.2"/>
+            <line x1="12" y1="9" x2="12" y2="6" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="16" y1="9" x2="16" y2="6" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="12" y1="19" x2="12" y2="22" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="16" y1="19" x2="16" y2="22" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="9" y1="12" x2="6" y2="12" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="9" y1="16" x2="6" y2="16" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="19" y1="12" x2="22" y2="12" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="19" y1="16" x2="22" y2="16" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <circle cx="14" cy="14" r="2" fill="#00c896" opacity="0.4"/>
+          </svg>
+        </div>
+        <div class="step-name">Análisis inmediato</div>
+        <div class="step-desc">
+          El microprocesador integrado procesa la muestra al instante usando algoritmos de compensación de temperatura. Sin margen de error, sin estimaciones.
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="step-card reveal d3">
+        <div class="step-number">03</div>
+        <div class="step-icon">
+          <!-- Display icon -->
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <rect x="5" y="8" width="18" height="12" rx="2" stroke="#00c896" stroke-width="1.2"/>
+            <line x1="11" y1="20" x2="11" y2="23" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="17" y1="20" x2="17" y2="23" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <line x1="9" y1="23" x2="19" y2="23" stroke="#00c896" stroke-width="1" stroke-linecap="round"/>
+            <text x="14" y="16.5" text-anchor="middle" font-family="monospace" font-size="5" fill="#00c896">0.00</text>
+          </svg>
+        </div>
+        <div class="step-name">Resultado claro en pantalla</div>
+        <div class="step-desc">
+          La pantalla OLED de alta resolución muestra tu nivel de alcohol en mg/ml con código de color: verde seguro, amarillo precaución, rojo peligro.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       CARACTERÍSTICAS
+  ====================================================== -->
+  <section id="caracteristicas">
+    <div class="features-layout">
+      <div class="features-sticky">
+        <span class="section-tag reveal">— Especificaciones</span>
+        <h2 class="section-title reveal d1">
+          Ingeniería<br>
+          <em>sin</em><br>
+          compromiso.
+        </h2>
+        <p class="section-sub reveal d2">
+          Cada componente fue elegido para garantizar exactitud repetible en condiciones reales.
+          De la fábrica al bolsillo.
+        </p>
+        <!-- Mini device side view -->
+        <div style="margin-top: 3rem; opacity: 0.6;" class="reveal d3">
+          <svg viewBox="0 0 200 80" fill="none" style="width:180px;">
+            <rect x="10" y="20" width="140" height="40" rx="8" fill="#181715" stroke="#2b2a28" stroke-width="1"/>
+            <rect x="22" y="28" width="60" height="24" rx="4" fill="#0d0d0c" stroke="#1a1918"/>
+            <text x="52" y="43" text-anchor="middle" font-family="monospace" font-size="8" fill="#00c896">0.00 BAC</text>
+            <circle cx="155" cy="40" r="14" fill="#111110" stroke="#2b2a28"/>
+            <circle cx="155" cy="40" r="8" fill="#0a0a09" stroke="#1a1918" stroke-width="0.5"/>
+            <circle cx="155" cy="40" r="3" fill="#00c896" opacity="0.2"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="features-grid">
+        <!-- Feature 1 -->
+        <div class="feat-card reveal d1">
+          <div class="feat-icon">
+            <svg viewBox="0 0 44 44" fill="none">
+              <circle cx="22" cy="22" r="14" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M22 14 L22 22 L28 26" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="22" cy="22" r="1.5" fill="currentColor"/>
+            </svg>
+          </div>
+          <div class="feat-name">Lectura rápida y precisa</div>
+          <div class="feat-desc">Resultado en 5 segundos con precisión de ±0.001 mg/ml. Sensor electroquímico de grado profesional calibrado en fábrica.</div>
+        </div>
+
+        <!-- Feature 2 -->
+        <div class="feat-card reveal d2">
+          <div class="feat-icon">
+            <svg viewBox="0 0 44 44" fill="none">
+              <rect x="10" y="14" width="24" height="18" rx="3" stroke="currentColor" stroke-width="1.2"/>
+              <line x1="17" y1="32" x2="17" y2="36" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <line x1="27" y1="32" x2="27" y2="36" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <line x1="14" y1="36" x2="30" y2="36" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <rect x="14" y="18" width="16" height="10" rx="1.5" fill="currentColor" opacity="0.1"/>
+              <text x="22" y="25" text-anchor="middle" font-size="6" fill="currentColor" font-family="monospace">OLED</text>
+            </svg>
+          </div>
+          <div class="feat-name">Pantalla digital OLED</div>
+          <div class="feat-desc">Pantalla de alta definición con retroiluminación adaptable. Legible bajo sol directo o en total oscuridad. Código de colores intuitivo.</div>
+        </div>
+
+        <!-- Feature 3 -->
+        <div class="feat-card reveal d3">
+          <div class="feat-icon">
+            <svg viewBox="0 0 44 44" fill="none">
+              <rect x="16" y="8" width="12" height="28" rx="4" stroke="currentColor" stroke-width="1.2"/>
+              <line x1="20" y1="8" x2="24" y2="8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="22" cy="30" r="2" fill="currentColor" opacity="0.4"/>
+            </svg>
+          </div>
+          <div class="feat-name">Diseño portátil</div>
+          <div class="feat-desc">Cabe en cualquier bolsillo. Solo 85 gramos de peso. Perfecto para la guantera, bolso o mochila. Siempre contigo cuando más lo necesitas.</div>
+        </div>
+
+        <!-- Feature 4 -->
+        <div class="feat-card reveal d4">
+          <div class="feat-icon">
+            <svg viewBox="0 0 44 44" fill="none">
+              <rect x="16" y="14" width="12" height="20" rx="3" stroke="currentColor" stroke-width="1.2"/>
+              <rect x="19" y="10" width="6" height="4" rx="1" stroke="currentColor" stroke-width="1"/>
+              <rect x="18" y="16" width="8" height="12" rx="1.5" fill="currentColor" opacity="0.15"/>
+              <path d="M20 28 L22 26 L22 29 L24 27" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="feat-name">Batería recargable</div>
+          <div class="feat-desc">Carga vía USB-C en 60 minutos. Hasta 300 mediciones por carga. Indicador LED de nivel de batería en tiempo real.</div>
+        </div>
+
+        <!-- Feature 5 -->
+        <div class="feat-card reveal d5">
+          <div class="feat-icon">
+            <svg viewBox="0 0 44 44" fill="none">
+              <path d="M22 10 L10 16 L10 26 C10 32 16 37 22 38 C28 37 34 32 34 26 L34 16 Z" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M17 23 L21 27 L28 19" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="feat-name">Material resistente</div>
+          <div class="feat-desc">Carcasa de policarbonato reforzado. Certificación IP54 contra polvo y salpicaduras. Resistente a caídas de hasta 1 metro.</div>
+        </div>
+
+        <!-- Feature 6 -->
+        <div class="feat-card reveal d6">
+          <div class="feat-icon">
+            <svg viewBox="0 0 44 44" fill="none">
+              <circle cx="22" cy="22" r="12" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M16 22 C16 19 18 16 22 16 C26 16 28 19 28 22" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <line x1="22" y1="22" x2="22" y2="30" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <circle cx="22" cy="22" r="2" fill="currentColor" opacity="0.3"/>
+            </svg>
+          </div>
+          <div class="feat-name">Tecnología de precisión</div>
+          <div class="feat-desc">Sensor electroquímico de 3.ª generación con auto-calibración. Compensación automática de temperatura y humedad ambiental.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       BENEFICIOS
+  ====================================================== -->
+  <section id="beneficios">
+    <div class="benefits-layout">
+      <div>
+        <span class="section-tag reveal">— Impacto</span>
+        <h2 class="section-title reveal d1">
+          La diferencia<br>
+          entre saber<br>
+          <em>y adivinar.</em>
+        </h2>
+
+        <div class="stats-grid" style="margin-top: 3.5rem;">
+          <div class="stat-block reveal d2">
+            <div class="stat-num"><span class="accent" data-target="40">0</span><span class="accent">%</span></div>
+            <div class="stat-label">de accidentes fatales involucran alcohol al volante en México</div>
+          </div>
+          <div class="stat-block reveal d3">
+            <div class="stat-num"><span class="accent" data-target="300">0</span></div>
+            <div class="stat-label">mediciones por carga completa de batería</div>
+          </div>
+          <div class="stat-block reveal d4">
+            <div class="stat-num"><span class="accent" data-target="5">0</span><span class="accent">s</span></div>
+            <div class="stat-label">resultado certero en manos de cualquier persona</div>
+          </div>
+          <div class="stat-block reveal d5">
+            <div class="stat-num"><span class="accent" data-target="99">0</span><span class="accent">%</span></div>
+            <div class="stat-label">de exactitud en condiciones de uso cotidiano</div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <ul class="benefit-list">
+          <li class="benefit-item reveal d1">
+            <div class="benefit-check">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 6l2.5 2.5L9 3" stroke="#00c896" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="benefit-text">
+              <div class="benefit-title">Evita manejar bajo influencia</div>
+              <div class="benefit-desc">Elimina la duda. Si el número dice que no, toma un taxi. Una lectura objetiva sin debates ni autoengaños.</div>
+            </div>
+          </li>
+          <li class="benefit-item reveal d2">
+            <div class="benefit-check">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 6l2.5 2.5L9 3" stroke="#00c896" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="benefit-text">
+              <div class="benefit-title">Toma decisiones responsables</div>
+              <div class="benefit-desc">Datos reales para decisiones reales. Conoce exactamente tu nivel antes de ponerte detrás del volante.</div>
+            </div>
+          </li>
+          <li class="benefit-item reveal d3">
+            <div class="benefit-check">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 6l2.5 2.5L9 3" stroke="#00c896" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="benefit-text">
+              <div class="benefit-title">Ideal para uso personal y empresas</div>
+              <div class="benefit-desc">Perfecto para conductores privados, operadores de transporte, empresas de logística y cualquiera que priorice la seguridad vial.</div>
+            </div>
+          </li>
+          <li class="benefit-item reveal d4">
+            <div class="benefit-check">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 6l2.5 2.5L9 3" stroke="#00c896" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="benefit-text">
+              <div class="benefit-title">Aumenta la seguridad vial</div>
+              <div class="benefit-desc">Cuando más personas miden, menos accidentes ocurren. Contribuye a un cambio cultural hacia la responsabilidad en el camino.</div>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       GALERÍA
+  ====================================================== -->
+  <section id="galeria">
+    <div class="gallery-intro">
+      <div>
+        <span class="section-tag reveal">— Producto</span>
+        <h2 class="section-title reveal d1">Diseñado<br><em>al detalle.</em></h2>
+      </div>
+      <p class="section-sub reveal d2" style="max-width:36ch;">
+        Cada ángulo pensado. Cada curva funcional. AlcoScan™ Pro — precisión sin pretextos.
+      </p>
+    </div>
+
+    <div class="gallery-grid">
+      <!-- Gallery item 1: Front view -->
+      <div class="gallery-item gi-1 reveal d1">
+        <svg viewBox="0 0 300 360" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;background:#111110;">
+          <rect x="60" y="20" width="180" height="320" rx="24" fill="#181715" stroke="#252420" stroke-width="1"/>
+          <rect x="82" y="50" width="136" height="160" rx="8" fill="#0a0a09" stroke="#1e1d1b"/>
+          <rect x="84" y="52" width="132" height="156" rx="7" fill="#0c1510"/>
+          <text x="150" y="100" text-anchor="middle" font-family="monospace" font-size="9" fill="#00c896" letter-spacing="3" opacity="0.6">BAC LEVEL</text>
+          <text x="150" y="148" text-anchor="middle" font-family="serif" font-size="56" fill="#f4f3ef" font-weight="900">0.00</text>
+          <text x="150" y="175" text-anchor="middle" font-family="monospace" font-size="8" fill="#00c896" letter-spacing="2">MG/ML</text>
+          <rect x="92" y="186" width="116" height="16" rx="3" fill="rgba(0,200,150,0.1)" stroke="rgba(0,200,150,0.25)" stroke-width="0.5"/>
+          <text x="150" y="197" text-anchor="middle" font-family="monospace" font-size="7" fill="#00c896">LISTO</text>
+          <ellipse cx="150" cy="300" rx="30" ry="20" fill="#111110" stroke="#252420" stroke-width="1"/>
+          <ellipse cx="150" cy="300" rx="17" ry="11" fill="#0a0a09" stroke="#1a1918" stroke-width="0.5"/>
+          <circle cx="150" cy="300" r="5" fill="#00c896" opacity="0.1"/>
+          <circle cx="110" cy="36" r="3" fill="#00c896" opacity="0.7">
+            <animate attributeName="opacity" values="0.7;0.15;0.7" dur="2s" repeatCount="indefinite"/>
+          </circle>
+        </svg>
+      </div>
+
+      <!-- Gallery item 2: Side angle -->
+      <div class="gallery-item gi-2 reveal d2">
+        <svg viewBox="0 0 240 360" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;background:#0d0d0c;">
+          <rect x="30" y="30" width="120" height="300" rx="20" fill="#1a1918" stroke="#2b2a28"/>
+          <rect x="150" y="30" width="30" height="300" rx="8" fill="#141312" stroke="#222120" stroke-width="0.5"/>
+          <rect x="20" y="100" width="10" height="50" rx="5" fill="#111110" stroke="#1a1918"/>
+          <rect x="20" y="165" width="10" height="30" rx="5" fill="#111110" stroke="#1a1918"/>
+          <rect x="55" y="60" width="90" height="120" rx="6" fill="#0c1510" stroke="#1e1d1b"/>
+          <text x="100" y="120" text-anchor="middle" font-family="monospace" font-size="22" fill="#00c896" font-weight="500">0.00</text>
+          <text x="100" y="138" text-anchor="middle" font-family="monospace" font-size="7" fill="#00c896" opacity="0.5" letter-spacing="2">BAC</text>
+          <ellipse cx="90" cy="280" rx="28" ry="17" fill="#111110" stroke="#2b2a28"/>
+          <ellipse cx="90" cy="280" rx="15" ry="9" fill="#0a0a09"/>
+          <text x="200" y="180" text-anchor="middle" font-family="monospace" font-size="8" fill="#686763" transform="rotate(90 200 180)" letter-spacing="3">ALCOSCAN PRO</text>
+        </svg>
+      </div>
+
+      <!-- Gallery item 3: Detail close-up -->
+      <div class="gallery-item gi-3 reveal d3">
+        <svg viewBox="0 0 180 360" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;background:#181715;">
+          <rect x="40" y="100" width="100" height="100" rx="8" fill="#0c1510" stroke="rgba(0,200,150,0.2)"/>
+          <text x="90" y="145" text-anchor="middle" font-family="serif" font-size="36" fill="#f4f3ef" font-weight="900">0.00</text>
+          <text x="90" y="165" text-anchor="middle" font-family="monospace" font-size="7" fill="#00c896" letter-spacing="2">MG/ML</text>
+          <rect x="50" y="175" width="80" height="12" rx="2" fill="rgba(0,200,150,0.08)" stroke="rgba(0,200,150,0.2)" stroke-width="0.5"/>
+          <text x="90" y="184" text-anchor="middle" font-family="monospace" font-size="7" fill="#00c896">✓ SEGURO</text>
+          <!-- Decorative circuit lines -->
+          <line x1="40" y1="95" x2="20" y2="70" stroke="#00c896" stroke-width="0.5" opacity="0.2"/>
+          <line x1="140" y1="95" x2="160" y2="70" stroke="#00c896" stroke-width="0.5" opacity="0.2"/>
+          <line x1="40" y1="205" x2="20" y2="230" stroke="#00c896" stroke-width="0.5" opacity="0.2"/>
+          <circle cx="20" cy="70" r="3" fill="none" stroke="#00c896" stroke-width="0.5" opacity="0.3"/>
+          <circle cx="160" cy="70" r="3" fill="none" stroke="#00c896" stroke-width="0.5" opacity="0.3"/>
+        </svg>
+      </div>
+
+      <!-- Gallery item 4 -->
+      <div class="gallery-item gi-4 reveal d1">
+        <svg viewBox="0 0 220 280" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;background:#0a0a09;">
+          <text x="110" y="100" text-anchor="middle" font-family="serif" font-size="14" fill="#686763" letter-spacing="4">ALCOSCAN™</text>
+          <text x="110" y="130" text-anchor="middle" font-family="serif" font-size="14" fill="#686763" letter-spacing="4">PRO</text>
+          <line x1="60" y1="155" x2="160" y2="155" stroke="#2b2a28"/>
+          <text x="110" y="185" text-anchor="middle" font-family="monospace" font-size="8" fill="#686763" letter-spacing="2">SENSOR ELECTROQUÍMICO</text>
+          <text x="110" y="205" text-anchor="middle" font-family="monospace" font-size="8" fill="#686763" letter-spacing="2">PRECISION ±0.001</text>
+          <circle cx="110" cy="60" r="18" fill="none" stroke="#00c896" stroke-width="0.5" opacity="0.3"/>
+          <circle cx="110" cy="60" r="10" fill="none" stroke="#00c896" stroke-width="0.5" opacity="0.5"/>
+          <circle cx="110" cy="60" r="4" fill="#00c896" opacity="0.4"/>
+        </svg>
+      </div>
+
+      <!-- Gallery item 5: lifestyle -->
+      <div class="gallery-item gi-5 reveal d2">
+        <svg viewBox="0 0 500 280" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;background:#111110;">
+          <!-- Car dashboard silhouette -->
+          <path d="M0 220 Q100 180 200 200 Q300 220 400 190 L500 210 L500 280 L0 280Z" fill="#0d0d0c"/>
+          <path d="M150 200 Q200 160 250 170 Q300 180 350 195" stroke="#2b2a28" stroke-width="1" fill="none"/>
+          <!-- Steering wheel -->
+          <circle cx="200" cy="220" r="50" stroke="#252420" stroke-width="8" fill="none"/>
+          <circle cx="200" cy="220" r="20" stroke="#252420" stroke-width="4" fill="none"/>
+          <line x1="200" y1="170" x2="200" y2="200" stroke="#252420" stroke-width="4"/>
+          <line x1="200" y1="240" x2="200" y2="270" stroke="#252420" stroke-width="4"/>
+          <line x1="150" y1="220" x2="180" y2="220" stroke="#252420" stroke-width="4"/>
+          <line x1="220" y1="220" x2="250" y2="220" stroke="#252420" stroke-width="4"/>
+          <!-- Device on dash -->
+          <rect x="310" y="155" width="80" height="120" rx="12" fill="#181715" stroke="#252420"/>
+          <rect x="322" y="170" width="56" height="70" rx="5" fill="#0c1510"/>
+          <text x="350" y="200" text-anchor="middle" font-family="monospace" font-size="10" fill="#00c896">0.00</text>
+          <text x="350" y="215" text-anchor="middle" font-family="monospace" font-size="6" fill="#00c896" opacity="0.5">BAC</text>
+          <rect x="328" y="248" width="44" height="12" rx="3" fill="rgba(0,200,150,0.1)" stroke="rgba(0,200,150,0.2)" stroke-width="0.5"/>
+          <text x="350" y="257" text-anchor="middle" font-family="monospace" font-size="6" fill="#00c896">✓ SEGURO</text>
+          <!-- Keys -->
+          <ellipse cx="430" cy="230" rx="20" ry="12" fill="#111110" stroke="#252420"/>
+          <!-- Glow from device -->
+          <ellipse cx="350" cy="210" rx="40" ry="30" fill="rgba(0,200,150,0.04)"/>
+        </svg>
+      </div>
+
+      <!-- Gallery item 6: box/packaging -->
+      <div class="gallery-item gi-6 reveal d3">
+        <svg viewBox="0 0 220 280" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;background:#f4f3ef;">
+          <!-- Box -->
+          <rect x="40" y="50" width="140" height="180" rx="4" fill="#e6e5e1" stroke="#b0afab"/>
+          <!-- Box lid -->
+          <rect x="36" y="40" width="148" height="60" rx="4" fill="#d3d2ce" stroke="#b0afab"/>
+          <!-- Brand on box -->
+          <text x="110" y="72" text-anchor="middle" font-family="serif" font-size="11" fill="#2b2a28" letter-spacing="3" font-weight="700">ALCOSCAN™</text>
+          <text x="110" y="90" text-anchor="middle" font-family="monospace" font-size="7" fill="#686763" letter-spacing="3">PRO</text>
+          <!-- Device inside -->
+          <rect x="75" y="120" width="70" height="90" rx="10" fill="#181715" stroke="#252420"/>
+          <rect x="85" y="134" width="50" height="50" rx="4" fill="#0c1510"/>
+          <text x="110" y="160" text-anchor="middle" font-family="serif" font-size="18" fill="#f4f3ef" font-weight="900">0.00</text>
+          <text x="110" y="174" text-anchor="middle" font-family="monospace" font-size="6" fill="#00c896" letter-spacing="1">BAC</text>
+          <ellipse cx="110" cy="196" rx="12" ry="8" fill="#111110" stroke="#252420"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       CTA FINAL
+  ====================================================== -->
+  <section id="cta">
+    <p class="cta-tag reveal">— Actúa ahora</p>
+    <h2 class="cta-headline reveal d1">No adivines.<br><em>Mide.</em></h2>
+    <p class="cta-sub reveal d2">Una decisión que puede salvar tu vida y la de otros.</p>
+    <div class="cta-buttons reveal d3">
+      <a href="#" class="btn-dark">
+        Comprar ahora
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      <a href="#" class="btn-outline-dark">
+        Contactar ventas
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M7 2l5 5-5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       FOOTER
+  ====================================================== -->
+  <footer>
+    <div class="footer-logo">AlcoScan™ Pro</div>
+    <p class="footer-copy">© 2025 AlcoScan Technologies. Todos los derechos reservados.</p>
+    <ul class="footer-links">
+      <li><a href="#">Privacidad</a></li>
+      <li><a href="#">Términos</a></li>
+      <li><a href="#">Soporte</a></li>
+    </ul>
+  </footer>
+
+  <!-- ========================================================
+       JAVASCRIPT
+  ======================================================== -->
+  <script>
+    /* ---- Custom Cursor ---- */
+    const dot  = document.getElementById('cursorDot');
+    const ring = document.getElementById('cursorRing');
+    let mouseX = 0, mouseY = 0;
+    let ringX  = 0, ringY  = 0;
+
+    if ('ontouchstart' in window) {
+      document.body.classList.add('touch-device');
+    } else {
+      document.addEventListener('mousemove', e => {
+        mouseX = e.clientX; mouseY = e.clientY;
+        dot.style.left = mouseX + 'px';
+        dot.style.top  = mouseY + 'px';
+      });
+
+      function animateRing() {
+        ringX += (mouseX - ringX) * 0.12;
+        ringY += (mouseY - ringY) * 0.12;
+        ring.style.left = ringX + 'px';
+        ring.style.top  = ringY + 'px';
+        requestAnimationFrame(animateRing);
+      }
+      animateRing();
+
+      document.querySelectorAll('a, button, .feat-card, .step-card').forEach(el => {
+        el.addEventListener('mouseenter', () => {
+          dot.style.width  = '16px';
+          dot.style.height = '16px';
+          ring.style.opacity = '0';
+        });
+        el.addEventListener('mouseleave', () => {
+          dot.style.width  = '8px';
+          dot.style.height = '8px';
+          ring.style.opacity = '0.5';
+        });
+      });
+    }
+
+    /* ---- Nav scroll effect ---- */
+    const nav = document.getElementById('mainNav');
+    window.addEventListener('scroll', () => {
+      nav.classList.toggle('scrolled', window.scrollY > 50);
+    });
+
+    /* ---- Mobile nav ---- */
+    const mobileNav   = document.getElementById('mobileNav');
+    const navToggle   = document.getElementById('navToggle');
+    const mobileClose = document.getElementById('mobileNavClose');
+    navToggle.addEventListener('click',   () => mobileNav.classList.add('open'));
+    mobileClose.addEventListener('click', () => mobileNav.classList.remove('open'));
+    function closeMobileNav() { mobileNav.classList.remove('open'); }
+
+    /* ---- Scroll Reveal ---- */
+    const revealEls = document.querySelectorAll('.reveal, .reveal-left, .reveal-right');
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+
+    revealEls.forEach(el => revealObserver.observe(el));
+
+    /* ---- Counter animation ---- */
+    function animateCounter(el, target, duration = 1800) {
+      let start = null;
+      const step = (ts) => {
+        if (!start) start = ts;
+        const progress = Math.min((ts - start) / duration, 1);
+        const ease = 1 - Math.pow(1 - progress, 3);
+        el.textContent = Math.floor(ease * target);
+        if (progress < 1) requestAnimationFrame(step);
+        else el.textContent = target;
+      };
+      requestAnimationFrame(step);
+    }
+
+    const counterEls = document.querySelectorAll('[data-target]');
+    const counterObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const target = parseInt(entry.target.getAttribute('data-target'));
+          animateCounter(entry.target, target);
+          counterObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.5 });
+
+    counterEls.forEach(el => counterObserver.observe(el));
+
+    /* ---- Smooth scroll for anchor links ---- */
+    document.querySelectorAll('a[href^="#"]').forEach(a => {
+      a.addEventListener('click', e => {
+        const target = document.querySelector(a.getAttribute('href'));
+        if (target) {
+          e.preventDefault();
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+
+    /* ---- Subtle parallax on hero visual ---- */
+    const heroVisual = document.querySelector('.hero-visual');
+    if (heroVisual && !('ontouchstart' in window)) {
+      window.addEventListener('scroll', () => {
+        const scrollY = window.scrollY;
+        heroVisual.style.transform = `translateY(${scrollY * 0.15}px)`;
+      }, { passive: true });
+    }
+  </script>
+</body>
+</html>
